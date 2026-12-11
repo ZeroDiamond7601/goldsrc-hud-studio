@@ -75,13 +75,19 @@ try {
     }
     Write-Host 'Extracting Qt license texts and copyright notices'
     $source = (Resolve-Path -LiteralPath $source).Path
-    tar.exe -xf $source -C $scratch "$sourceName/LICENSES" "$sourceName/src/3rdparty"
+    $noticeFile = '(?i:^(LICENSE|LICENCE|COPYING|COPYRIGHT|NOTICE)([.\-_]|$)|^qt_attribution\.json$)'
+    $qtFiles = @(tar.exe -tf $source) | Where-Object {
+        $_ -like "$sourceName/LICENSES/*.txt" -or
+        ($_ -like "$sourceName/src/3rdparty/*" -and ($_ -split '/')[-1] -match $noticeFile)
+    }
+    $extractList = Join-Path $scratch 'qt-notices.txt'
+    (($qtFiles -join "`n") + "`n") | Set-Content -LiteralPath $extractList -Encoding utf8NoBOM -NoNewline
+    tar.exe -xf $source -C $scratch -T $extractList
 
     $sourceDirectory = Join-Path $scratch $sourceName
     $notices = (New-Item -ItemType Directory -Path "$stage/Qt-$qtVersion-Notices").FullName
     Copy-Item -LiteralPath "$sourceDirectory/LICENSES" -Destination $notices -Recurse
     Get-ChildItem -LiteralPath "$sourceDirectory/src/3rdparty" -Recurse -File |
-        Where-Object { $_.Name -match '^(LICENSE|LICENCE|COPYING|COPYRIGHT|NOTICE)([.\-_]|$)|^qt_attribution\.json$' } |
         ForEach-Object {
             $relative = [IO.Path]::GetRelativePath($sourceDirectory, $_.FullName)
             $target = Join-Path $notices $relative
@@ -108,6 +114,7 @@ is available at $sourceUrl
 See README.md for usage and build instructions.
 "@ | Set-Content -LiteralPath "$stage/START-HERE.txt" -Encoding utf8
 
+    Write-Host 'Creating the Windows ZIP'
     $stagedZip = Join-Path $scratch "$name.zip"
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $stagedZip, 'Optimal', $true)
     $smoke = Join-Path $scratch 'smoke'
