@@ -47,16 +47,33 @@ try {
         "$stage/GoldSrcHudStudio.exe"
 
     $sourceName = "qtbase-everywhere-src-$qtVersion"
-    $sourceUrl = "https://download.qt.io/archive/qt/6.8/$qtVersion/submodules/$sourceName.tar.xz"
+    $sourcePath = "archive/qt/6.8/$qtVersion/submodules/$sourceName.tar.xz"
+    $sourceUrl = "https://download.qt.io/$sourcePath"
+    $sourceHash = '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80'
     $source = $QtSourceArchive
     if (-not $source) {
         $source = Join-Path $scratch "$sourceName.tar.xz"
-        curl.exe --fail --location --retry 3 --silent --show-error --output $source $sourceUrl
-    }
-    $sourceHash = '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80'
-    if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $sourceHash) {
+        $downloaded = $false
+        foreach ($url in @("https://qt.mirror.constant.com/$sourcePath", "https://ftp.fau.de/qtproject/$sourcePath", $sourceUrl)) {
+            Write-Host "Downloading Qt Base source from $url"
+            try {
+                curl.exe --fail --location --connect-timeout 10 --max-time 45 --silent --show-error --output $source $url
+                if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $sourceHash) {
+                    throw 'Download checksum does not match the Qt release.'
+                }
+                $downloaded = $true
+                break
+            } catch {
+                Write-Warning $_.Exception.Message
+            }
+        }
+        if (-not $downloaded) {
+            throw "Could not download a verified Qt Base $qtVersion source archive."
+        }
+    } elseif ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $sourceHash) {
         throw "Qt Base $qtVersion source checksum does not match the Qt release."
     }
+    Write-Host 'Extracting Qt license texts and copyright notices'
     $source = (Resolve-Path -LiteralPath $source).Path
     tar.exe -xf $source -C $scratch "$sourceName/LICENSES" "$sourceName/src/3rdparty"
 
@@ -95,6 +112,7 @@ See README.md for usage and build instructions.
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $stagedZip, 'Optimal', $true)
     $smoke = Join-Path $scratch 'smoke'
     [IO.Compression.ZipFile]::ExtractToDirectory($stagedZip, $smoke)
+    Write-Host 'Checking the packaged CLI without Qt on PATH'
     $savedPath = $env:PATH
     try {
         $env:PATH = "$env:SystemRoot/System32;$env:SystemRoot"

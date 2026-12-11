@@ -11,6 +11,7 @@ permissions:
 
 concurrency:
   group: windows-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 jobs:
   build:
@@ -39,6 +40,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Package Windows x64
+        timeout-minutes: 5
         env:
           EXPECTED_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
