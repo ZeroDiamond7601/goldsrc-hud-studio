@@ -4,8 +4,7 @@ param(
     [Parameter(Mandatory)][string]$BuildDirectory,
     [Parameter(Mandatory)][string]$QtRoot,
     [string]$OutputDirectory = 'dist',
-    [string]$ExpectedTag,
-    [string]$QtSourceArchive
+    [string]$ExpectedTag
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,54 +45,11 @@ try {
         --skip-plugin-types generic,iconengines,imageformats,networkinformation,tls `
         "$stage/GoldSrcHudStudio.exe"
 
-    $sourceName = "qtbase-everywhere-src-$qtVersion"
-    $sourcePath = "archive/qt/6.8/$qtVersion/submodules/$sourceName.tar.xz"
-    $sourceUrl = "https://download.qt.io/$sourcePath"
-    $sourceHash = '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80'
-    $source = $QtSourceArchive
-    if (-not $source) {
-        $source = Join-Path $scratch "$sourceName.tar.xz"
-        $downloaded = $false
-        foreach ($url in @("https://qt.mirror.constant.com/$sourcePath", "https://ftp.fau.de/qtproject/$sourcePath", $sourceUrl)) {
-            Write-Host "Downloading Qt Base source from $url"
-            try {
-                curl.exe --fail --location --connect-timeout 10 --max-time 45 --silent --show-error --output $source $url
-                if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $sourceHash) {
-                    throw 'Download checksum does not match the Qt release.'
-                }
-                $downloaded = $true
-                break
-            } catch {
-                Write-Warning $_.Exception.Message
-            }
-        }
-        if (-not $downloaded) {
-            throw "Could not download a verified Qt Base $qtVersion source archive."
-        }
-    } elseif ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $sourceHash) {
-        throw "Qt Base $qtVersion source checksum does not match the Qt release."
-    }
-    Write-Host 'Extracting Qt license texts and copyright notices'
-    $source = (Resolve-Path -LiteralPath $source).Path
-    $noticeFile = '(?i:^(LICENSE|LICENCE|COPYING|COPYRIGHT|NOTICE)([.\-_]|$)|^qt_attribution\.json$)'
-    $qtFiles = @(tar.exe -tf $source) | Where-Object {
-        $_ -like "$sourceName/LICENSES/*.txt" -or
-        ($_ -like "$sourceName/src/3rdparty/*" -and ($_ -split '/')[-1] -match $noticeFile)
-    }
-    $extractList = Join-Path $scratch 'qt-notices.txt'
-    (($qtFiles -join "`n") + "`n") | Set-Content -LiteralPath $extractList -Encoding utf8NoBOM -NoNewline
-    tar.exe -xf $source -C $scratch -T $extractList
-
-    $sourceDirectory = Join-Path $scratch $sourceName
-    $notices = (New-Item -ItemType Directory -Path "$stage/Qt-$qtVersion-Notices").FullName
-    Copy-Item -LiteralPath "$sourceDirectory/LICENSES" -Destination $notices -Recurse
-    Get-ChildItem -LiteralPath "$sourceDirectory/src/3rdparty" -Recurse -File |
-        ForEach-Object {
-            $relative = [IO.Path]::GetRelativePath($sourceDirectory, $_.FullName)
-            $target = Join-Path $notices $relative
-            New-Item -ItemType Directory -Path (Split-Path $target) -Force | Out-Null
-            Copy-Item -LiteralPath $_.FullName -Destination $target
-        }
+    $sourceUrl = "https://download.qt.io/archive/qt/6.8/$qtVersion/submodules/qtbase-everywhere-src-$qtVersion.tar.xz"
+    # The bundled notices were extracted from the Qt Base source archive above.
+    Write-Host "Adding Qt Base $qtVersion license texts and attribution"
+    $notices = Join-Path $stage "Qt-$qtVersion-Notices"
+    [IO.Compression.ZipFile]::ExtractToDirectory("$PSScriptRoot/qtbase-$qtVersion-notices.zip", $notices)
     Copy-Item -LiteralPath "$qt/sbom/qtbase-$qtVersion.spdx" -Destination $notices
     Copy-Item -LiteralPath "$projectDirectory/README.md" -Destination $stage
     @"
