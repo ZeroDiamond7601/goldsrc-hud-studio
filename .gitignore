@@ -1,0 +1,7 @@
+/build*/
+/dist/
+/aqtinstall.log
+/mdl_hud.py
+/mdl_hud_gui.py
+/mdl_hud_style.py
+*.hudproj

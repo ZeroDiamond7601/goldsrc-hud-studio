@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.21)
+project(GoldSrcHudStudio VERSION 1.0.0 LANGUAGES CXX)
+
+set(HUD_PRODUCT_NAME "GoldSrc HUD Studio")
+configure_file(src/version.h.in generated/version.h @ONLY)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Concurrent)
+
+add_library(hudcore SHARED src/model.cpp src/render.cpp src/export.cpp src/project.cpp)
+set_target_properties(hudcore PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+target_include_directories(hudcore PUBLIC src)
+target_link_libraries(hudcore PUBLIC Qt6::Gui)
+
+add_library(hudwindow STATIC src/window.cpp)
+target_link_libraries(hudwindow PUBLIC hudcore Qt6::Widgets Qt6::Concurrent)
+target_include_directories(hudwindow PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+qt_add_executable(GoldSrcHudStudio WIN32 src/main.cpp)
+target_link_libraries(GoldSrcHudStudio PRIVATE hudwindow)
+target_include_directories(GoldSrcHudStudio PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+if(WIN32)
+    enable_language(RC)
+    configure_file(src/windows-version.rc.in generated/windows-version.rc @ONLY)
+    target_sources(GoldSrcHudStudio PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/windows-version.rc")
+endif()
+qt_add_executable(goldsrc-hud src/cli.cpp)
+target_link_libraries(goldsrc-hud PRIVATE hudcore)
+target_include_directories(goldsrc-hud PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+install(TARGETS GoldSrcHudStudio goldsrc-hud hudcore RUNTIME DESTINATION . LIBRARY DESTINATION .)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(hud-tests tests/checks.cpp)
+    target_link_libraries(hud-tests PRIVATE hudwindow)
+    target_include_directories(hud-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    add_test(NAME hud-checks COMMAND hud-tests $<TARGET_FILE:goldsrc-hud>)
+    set_tests_properties(hud-checks PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+endif()

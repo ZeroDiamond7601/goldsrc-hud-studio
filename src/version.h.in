@@ -1,0 +1,8 @@
+#pragma once
+
+namespace hud {
+
+inline constexpr auto productName = "@HUD_PRODUCT_NAME@";
+inline constexpr auto productVersion = "@PROJECT_VERSION@";
+
+} // namespace hud
