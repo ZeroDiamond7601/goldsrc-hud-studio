@@ -24,14 +24,23 @@ For Visual Studio 2026, use a CMake version that provides the `Visual Studio 18 
 To run the executables outside your development environment, install them to a common folder and deploy Qt with `windeployqt`. Keep that folder together and install the Microsoft Visual C++ x64 Redistributable on the target machine. [Qt Windows deployment guide](https://doc.qt.io/qt-6/windows-deployment.html#the-windows-deployment-tool)
 
 ```powershell
-$package = '.\dist\GoldSrc-HUD-Studio-v1.0.0-win-x64'
-cmake --install build --config Release --prefix $package
-& "$qt\bin\windeployqt.exe" --release --no-compiler-runtime --no-translations `
-    --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler `
-    --skip-plugin-types generic,iconengines,imageformats,networkinformation,tls `
-    "$package\GoldSrcHudStudio.exe"
-& "$package\GoldSrcHudStudio.exe"
+pwsh -File scripts/package-windows.ps1 -BuildDirectory build -QtRoot $qt
 ```
+
+The packaging script uses PowerShell 7.4 or later and Qt 6.8.3. It writes a ZIP and SHA-256 checksum to `dist`.
+
+## Publish a release
+
+The **Windows release** workflow builds and tests pushes to `main` and runs started from the Actions tab. Those runs attach the ZIP and checksum as workflow artifacts. A push of a matching version tag also publishes both files as release assets with GitHub-generated notes.
+
+Set the version in `CMakeLists.txt`, commit it to `main`, then tag that commit. For example:
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The workflow requires the tag to match the executable version. The repository's built-in Actions token handles publishing.
 
 ## Make a HUD bundle
 
