@@ -107,7 +107,7 @@ See README.md for usage and build instructions.
     }
     $hash = (Get-FileHash -LiteralPath $stagedZip -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::Copy($stagedZip, $archive)
-    "$hash  $name.zip" | Set-Content -LiteralPath $checksum -Encoding ascii
+    "$hash  $name.zip`n" | Set-Content -LiteralPath $checksum -Encoding ascii -NoNewline
     Write-Host "Packaged $archive"
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force
