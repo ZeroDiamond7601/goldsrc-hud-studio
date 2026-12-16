@@ -92,9 +92,10 @@ jobs:
           zip="GoldSrc-HUD-Studio-${RELEASE_TAG}-win-x64.zip"
           sha256sum --check "${zip}.sha256"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha ||
-              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            if ! tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha 2>/dev/null); then
+              tag_sha=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
                 -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$GITHUB_SHA" --jq .object.sha)
+            fi
             if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
               echo "::error::Release tag $RELEASE_TAG points to a different object than the build."
               exit 1
