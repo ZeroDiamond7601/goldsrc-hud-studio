@@ -5,13 +5,18 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag, such as v1.0.0. Leave blank to build without publishing.'
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-release-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+  group: windows-release-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
 
 jobs:
   build:
@@ -42,7 +47,7 @@ jobs:
       - name: Package Windows x64
         timeout-minutes: 5
         env:
-          EXPECTED_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          EXPECTED_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
         run: |
           ./scripts/package-windows.ps1 -BuildDirectory build -QtRoot $env:QT_ROOT_DIR -ExpectedTag "$env:EXPECTED_TAG"
 
@@ -63,7 +68,10 @@ jobs:
           overwrite: true
 
   publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag') ||
+      (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' &&
+       github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -79,9 +87,18 @@ jobs:
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
         run: |
           zip="GoldSrc-HUD-Studio-${RELEASE_TAG}-win-x64.zip"
           sha256sum --check "${zip}.sha256"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha ||
+              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+                -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$GITHUB_SHA" --jq .object.sha)
+            if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+              echo "::error::Release tag $RELEASE_TAG points to a different object than the build."
+              exit 1
+            fi
+          fi
           gh release create "$RELEASE_TAG" "$zip" "${zip}.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "GoldSrc HUD Studio $RELEASE_TAG"

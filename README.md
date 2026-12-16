@@ -31,9 +31,11 @@ The packaging script uses PowerShell 7.4 or later and Qt 6.8.3. It writes a ZIP 
 
 ## Publish a release
 
-The **Windows release** workflow builds and tests pushes to `main` and runs started from the Actions tab. Those runs attach the ZIP and checksum as workflow artifacts. A push of a matching version tag also publishes both files as release assets with GitHub-generated notes.
+The **Windows release** workflow builds and tests pushes to `main` and runs started from the Actions tab. Every successful build attaches the ZIP and checksum as workflow artifacts.
 
-Set the version in `CMakeLists.txt`, commit it to `main`, then tag that commit. For example:
+To publish from GitHub, set the version in `CMakeLists.txt` and commit it to `main`. Open **Actions → Windows release → Run workflow**, select `main`, and enter the matching tag, such as `v1.0.0`. After the tests and checksum pass, the workflow creates the tag on the built commit and publishes the ZIP and checksum with GitHub-generated notes. Leave the tag field blank to build without publishing.
+
+Pushing a matching Git tag also publishes a release.
 
 ```powershell
 git tag v1.0.0
