@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(GoldSrcHudStudio VERSION 1.0.0 LANGUAGES CXX)
+project(GoldSrcHudStudio VERSION 1.0.1 LANGUAGES CXX)
 
 set(HUD_PRODUCT_NAME "GoldSrc HUD Studio")
 configure_file(src/version.h.in generated/version.h @ONLY)

@@ -43,6 +43,8 @@ constexpr auto recentKey = "recentModels";
 // Keep the original settings namespace so the rename preserves Recents.
 constexpr auto preferencesApp = "GoldSrc HUD Generator";
 constexpr QRgb previewBackground = qRgb(22, 27, 27);
+const QColor counterStrikeTint(233, 189, 82);
+const QColor halfLifeTint(233, 144, 43);
 
 bool isProject(const QString &path)
 {
@@ -71,21 +73,21 @@ public:
         setAccessibleName(miniature ? "Ammo preview" : "Weapon icon preview");
     }
 
-    void setImage(const QImage &next, bool classic, bool nativeSize = true)
+    void setImage(const QImage &next, const QColor &tint = {}, bool nativeSize = true)
     {
         image = next;
         setAccessibleDescription(image.isNull() ? QString() : QString("%1 × %2 px").arg(image.width()).arg(image.height()));
-        panel = classic;
+        tinted = tint.isValid();
         actualSize = nativeSize;
-        if (classic && !image.isNull()) {
+        if (tinted && !image.isNull()) {
             image = image.convertToFormat(QImage::Format_ARGB32);
             for (int y = 0; y < image.height(); ++y) {
                 auto *pixels = reinterpret_cast<QRgb *>(image.scanLine(y));
                 for (int x = 0; x < image.width(); ++x) {
                     const int alpha = qAlpha(pixels[x]);
-                    pixels[x] = qRgb(qRed(previewBackground) + 233 * alpha / 255,
-                                     qGreen(previewBackground) + 189 * alpha / 255,
-                                     qBlue(previewBackground) + 82 * alpha / 255);
+                    pixels[x] = qRgb(qRed(previewBackground) + tint.red() * alpha / 255,
+                                     qGreen(previewBackground) + tint.green() * alpha / 255,
+                                     qBlue(previewBackground) + tint.blue() * alpha / 255);
                 }
             }
         }
@@ -114,7 +116,7 @@ protected:
         const QSizeF size = actualSize ? QSizeF(image.size()) / density : QSizeF(enlarged);
         const QRectF destination(QPointF(std::floor((width() - size.width()) * density / 2) / density,
                                         std::floor((height() - size.height()) * density / 2) / density), size);
-        if (!panel) {
+        if (!tinted) {
             painter.save();
             painter.setClipRect(destination);
             for (int y = 0; y < destination.height(); y += 10)
@@ -129,7 +131,7 @@ protected:
 
 private:
     int limit;
-    bool panel = false, pending = false, actualSize = true;
+    bool tinted = false, pending = false, actualSize = true;
     QImage image;
 };
 
@@ -254,6 +256,7 @@ struct RenderedPreview {
     hud::Tiles tiles;
     QByteArray sprite;
     std::array<hud::SpriteCrops, 2> crops;
+    hud::Preset preset = hud::defaultPreset;
 };
 
 struct WorkResult {
@@ -444,11 +447,13 @@ HudWindow::Ui::Ui(HudWindow *window) : window(window)
     auto *tileForm = section(hudLayout, "Icon style");
     preset = new QComboBox;
     preset->setObjectName("preset");
-    preset->addItems({"Transparent icon", "Classic Counter-Strike 1.6 panel"});
+    preset->addItem("Counter-Strike Panel", int(hud::Preset::Classic));
+    preset->addItem("Half-Life Panel", int(hud::Preset::HalfLife));
+    preset->addItem("Transparent Icon", int(hud::Preset::Transparent));
+    preset->setCurrentIndex(preset->findData(int(modelSettings.preset)));
     text = new QLineEdit;
     text->setObjectName("label");
-    text->setToolTip("Used on the classic weapon panel.");
-    text->setEnabled(false);
+    text->setToolTip("Label for the weapon panel. Leave blank to use the model name.");
     tileForm->addRow("Preset", preset);
     tileForm->addRow("Label", text);
     auto *ammoForm = section(hudLayout, "Ammo");
@@ -657,8 +662,8 @@ HudWindow::Ui::Ui(HudWindow *window) : window(window)
             schedule();
         }
     });
-    QObject::connect(preset, &QComboBox::currentIndexChanged, window, [this](int index) {
-        text->setEnabled(index == 1);
+    QObject::connect(preset, &QComboBox::currentIndexChanged, window, [this] {
+        text->setEnabled(preset->currentData().toInt() != int(hud::Preset::Transparent));
         schedule();
     });
     for (auto *field : {text, cstrike})
@@ -716,7 +721,7 @@ void HudWindow::Ui::open(const QString &filename)
     lettering->hide();
     scaleLimit->hide();
     for (auto *view : {idleView, selectedView, ammoView})
-        view->setImage({}, false);
+        view->setImage({});
     ammoCard->setTitle("Ammo");
     schedule();
 }
@@ -742,7 +747,7 @@ void HudWindow::Ui::applyProjectControls(const hud::Project &project)
     roll.value->setValue(options.roll);
     mirror->setChecked(options.mirror);
     text->setText(options.label);
-    preset->setCurrentIndex(options.preset == hud::Preset::Classic ? 1 : 0);
+    preset->setCurrentIndex(preset->findData(int(options.preset)));
     cstrike->setText(QDir::toNativeSeparators(options.cstrike));
     artworkSize->setValue(options.artworkSize);
     for (size_t i = 0; i < axisScale.size(); ++i)
@@ -952,7 +957,7 @@ hud::Settings HudWindow::Ui::settings() const
     }
     options.label = text->text();
     options.cstrike = cstrike->text();
-    options.preset = preset->currentIndex() == 0 ? hud::Preset::Transparent : hud::Preset::Classic;
+    options.preset = hud::Preset(preset->currentData().toInt());
     options.artworkSize = artworkSize->value();
     for (qsizetype i = 0; i < qsizetype(axisScale.size()); ++i)
         options.axisScale[i] = axisScale[i]->value();
@@ -989,6 +994,7 @@ void HudWindow::Ui::begin()
             if (!result.model)
                 result.model = hud::loadModel(path);
             auto &preview = result.preview;
+            preview.preset = options.preset;
             preview.tiles = hud::render(*result.model, options);
             preview.sprite = hud::encodeSprite(preview.tiles);
             const bool ammo = !preview.tiles.ammo.isNull();
@@ -1031,7 +1037,6 @@ void HudWindow::Ui::done()
     }
     preview = std::move(result.preview);
     const auto &tiles = preview.tiles;
-    const bool classic = preset->currentIndex() == 1;
     showPreview();
     if (yaw.automatic->isChecked())
         yaw.showAutomaticValue(tiles.yaw);
@@ -1041,7 +1046,7 @@ void HudWindow::Ui::done()
         .arg(tiles.pitch, 0, 'f', 1).arg(roll.value->value(), 0, 'f', 1));
     viewDetails->show();
     QStringList notes;
-    if (classic)
+    if (preview.preset == hud::Preset::Classic)
         notes.append(tiles.stockSprites.isEmpty() ? "Counter-Strike lettering source unavailable"
                                                 : "Lettering source: " + QDir::toNativeSeparators(tiles.stockSprites));
     if (!tiles.fallbackCharacters.isEmpty())
@@ -1059,12 +1064,16 @@ void HudWindow::Ui::showPreview(bool pending)
         return;
     const auto &tiles = preview.tiles;
     const auto &crops = preview.crops[resolution->currentIndex()];
-    const bool classic = preset->currentIndex() == 1;
     const bool nativeSize = actualSize->isChecked();
     const bool stock = !tiles.ammoSource.isEmpty() && tiles.ammoSource != "Model silhouette";
-    idleView->setImage(crops.idle, classic, nativeSize);
-    selectedView->setImage(crops.selected, classic, nativeSize);
-    ammoView->setImage(crops.ammo, classic || stock, nativeSize);
+    QColor tint;
+    if (preview.preset == hud::Preset::Classic)
+        tint = counterStrikeTint;
+    else if (preview.preset == hud::Preset::HalfLife)
+        tint = halfLifeTint;
+    idleView->setImage(crops.idle, tint, nativeSize);
+    selectedView->setImage(crops.selected, tint, nativeSize);
+    ammoView->setImage(crops.ammo, stock ? counterStrikeTint : tint, nativeSize);
     ammoCard->setTitle(stock ? "Ammo · CS 1.6 · " + tiles.ammoSource
                              : tiles.ammoSource.isEmpty() ? QString("Ammo") : "Ammo · " + tiles.ammoSource);
     scaleLimit->setVisible(tiles.artworkLimited);

@@ -3,6 +3,7 @@
 #include <QImage>
 #include <QMap>
 #include <QStringList>
+#include <QStringView>
 #include <QVector>
 #include <array>
 #include <memory>
@@ -36,7 +37,11 @@ struct ModelInfo {
     QStringList textures;
 };
 
-enum class Preset { Transparent, Classic };
+enum class Preset { Transparent, Classic, HalfLife };
+inline constexpr Preset defaultPreset = Preset::Classic;
+
+QString presetName(Preset preset);
+std::optional<Preset> parsePreset(QStringView name);
 
 inline constexpr int minArtworkSize = 25;
 inline constexpr int maxArtworkSize = 150;
@@ -53,7 +58,7 @@ struct Settings {
     QStringList omitParts, omitTextures;
     QString label;
     QString cstrike;
-    Preset preset = Preset::Transparent;
+    Preset preset = defaultPreset;
     int artworkSize = 100;
     std::array<int, 3> axisScale{100, 100, 100};
     bool ammo = true;

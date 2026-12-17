@@ -14,12 +14,12 @@ namespace {
 
 constexpr QSize panelSize{170, 45};
 constexpr QSize ammoSize{24, 24};
-constexpr int classicLabelMargin = 8;
-constexpr int classicLabelTop = 33;
+constexpr int panelLabelMargin = 8;
+constexpr int panelLabelTop = 33;
 constexpr int labelGlyphHeight = 8;
-constexpr int classicArtworkRight = 164;
-constexpr int classicArtworkTop = 3;
-constexpr QSize classicArtworkLimit{156, 36};
+constexpr int panelArtworkRight = 164;
+constexpr int panelArtworkTop = 3;
+constexpr QSize panelArtworkLimit{156, 36};
 constexpr int letteringBackground = 49;
 
 struct Sample {
@@ -703,15 +703,15 @@ struct PanelLabel {
     QImage bitmap;
     int top;
 
-    QRect rect() const { return {{classicLabelMargin, top}, bitmap.size()}; }
+    QRect rect() const { return {{panelLabelMargin, top}, bitmap.size()}; }
 };
 
-PanelLabel classicLabel(const QString &text, Tiles &tiles)
+PanelLabel panelLabel(const QString &text, Tiles &tiles, bool useStockLettering)
 {
     Lettering lettering;
     QMap<int, QImage> atlases;
     for (const auto &source : sources) {
-        if (tiles.stockSprites.isEmpty())
+        if (!useStockLettering || tiles.stockSprites.isEmpty())
             break;
         if (!atlases.contains(source.atlas)) {
             const auto path = QDir(tiles.stockSprites).filePath(QString("640hud%1.spr").arg(source.atlas));
@@ -722,7 +722,7 @@ PanelLabel classicLabel(const QString &text, Tiles &tiles)
             lettering.read(source, atlas);
     }
     if (lettering.words.contains(text))
-        return {lettering.words.value(text), classicLabelTop};
+        return {lettering.words.value(text), panelLabelTop};
 
     QList<Glyph> run;
     int cursor = 0, width = 0, height = labelGlyphHeight;
@@ -735,9 +735,13 @@ PanelLabel classicLabel(const QString &text, Tiles &tiles)
         }
         const auto key = QString::fromUcs4(&code, 1);
         if (!lettering.glyphs.contains(key)) {
-            missing.append(key);
-            const auto fallback = fallbackGlyph(key);
-            lettering.glyphs.insert(key, {shear(fallback, 0.2), fallback.width() + 1});
+            auto glyph = fallbackGlyph(key);
+            const int advance = glyph.width() + 1;
+            if (useStockLettering) {
+                missing.append(key);
+                glyph = shear(glyph, 0.2);
+            }
+            lettering.glyphs.insert(key, {std::move(glyph), advance});
         }
         const auto &glyph = lettering.glyphs.constFind(key).value();
         width = std::max(width, cursor + glyph.bitmap.width());
@@ -756,7 +760,7 @@ PanelLabel classicLabel(const QString &text, Tiles &tiles)
     const auto crop = bounds(label);
     if (crop.isEmpty())
         throw Error("The label has no visible lettering.");
-    return {label.copy(crop.x(), 0, crop.width(), height), classicLabelTop + labelGlyphHeight - height};
+    return {label.copy(crop.x(), 0, crop.width(), height), panelLabelTop + labelGlyphHeight - height};
 }
 
 QImage classicPanel(const QImage &icon, QPoint iconPosition, const PanelLabel &label, bool selected)
@@ -810,6 +814,29 @@ QImage classicPanel(const QImage &icon, QPoint iconPosition, const PanelLabel &l
     return panel;
 }
 
+QImage halfLifePanel(const QImage &icon, QPoint iconPosition, const PanelLabel &label, bool selected)
+{
+    QImage painted(panelSize, QImage::Format_RGB32);
+    painted.fill(Qt::black);
+    QPainter painter(&painted);
+    const int brightness = selected ? 210 : 91;
+    painter.setPen(QColor(brightness, brightness, brightness));
+    for (const int x : {2, panelSize.width() - 3}) {
+        const int inward = x == 2 ? 5 : -3;
+        painter.drawLine(x, 3, x + inward, 3);
+        painter.drawLine(x, 3, x, 10);
+        painter.drawLine(x, 29, x + inward, 29);
+        painter.drawLine(x, 29, x, 22);
+    }
+    painter.drawLine(panelLabelMargin, 42, panelSize.width() - panelLabelMargin - 1, 42);
+    painter.end();
+
+    auto panel = painted.convertToFormat(QImage::Format_Grayscale8);
+    paste(panel, icon, iconPosition, selected ? 1.12 : 0.69);
+    paste(panel, label.bitmap, label.rect().topLeft(), selected ? 1.0 : 0.67);
+    return panel;
+}
+
 QImage alphaImage(const QImage &levels)
 {
     QImage result(levels.size(), QImage::Format_ARGB32);
@@ -857,18 +884,22 @@ Tiles render(const Model &model, const Settings &settings)
         if (scale < minAxisScale || scale > maxAxisScale)
             throw Error(QString("Model axis scale must be between %1% and %2%.").arg(minAxisScale).arg(maxAxisScale));
     Tiles tiles;
-    const auto label = settings.label.simplified().toUpper();
+    const bool panel = settings.preset != Preset::Transparent;
     const bool classic = settings.preset == Preset::Classic;
-    if (label.toUcs4().size() > 32 || (classic && label.isEmpty()))
-        throw Error("Use up to 32 characters for the label. The classic panel requires a label.");
+    auto label = settings.label.simplified().toUpper();
+    if (panel && label.isEmpty())
+        label = defaultsFor(model.path).label;
+    if (label.toUcs4().size() > 32)
+        throw Error("Use up to 32 characters for the label.");
 
-    const auto modelArt = modelIcon(model, settings, classic ? QSize{108, 29} : QSize{164, 41}, tiles.yaw, tiles.pitch);
+    const auto modelArt = modelIcon(model, settings, panel ? QSize{108, 29} : QSize{164, 41}, tiles.yaw, tiles.pitch);
     const auto &icon = modelArt.image;
     const double multiplier = settings.artworkSize / (100.0 * modelArt.rasterRatio);
-    if (classic) {
-        tiles.stockSprites = stockDirectory(settings.cstrike);
-        auto lettering = classicLabel(label, tiles);
-        const int availableWidth = panelSize.width() - 2 * classicLabelMargin;
+    if (panel) {
+        if (classic)
+            tiles.stockSprites = stockDirectory(settings.cstrike);
+        auto lettering = panelLabel(label, tiles, classic);
+        const int availableWidth = panelSize.width() - 2 * panelLabelMargin;
         if (lettering.bitmap.width() > availableWidth) {
             const int bottom = lettering.top + lettering.bitmap.height();
             lettering.bitmap = lettering.bitmap.scaledToWidth(availableWidth, Qt::SmoothTransformation)
@@ -876,18 +907,19 @@ Tiles render(const Model &model, const Settings &settings)
             lettering.top = bottom - lettering.bitmap.height();
         }
 
-        auto art = resizeArtwork(icon, multiplier, classicArtworkLimit, &tiles.artworkLimited);
-        QPoint artPosition{classicArtworkRight - art.width(),
-                           classicArtworkTop + std::max(0, (29 - art.height()) / 2)};
+        auto art = resizeArtwork(icon, multiplier, panelArtworkLimit, &tiles.artworkLimited);
+        QPoint artPosition{panelArtworkRight - art.width(),
+                           panelArtworkTop + std::max(0, (29 - art.height()) / 2)};
         const QRect labelArea = lettering.rect().adjusted(-4, -1, 4, 0);
         if (QRect(artPosition, art.size()).intersects(labelArea)) {
-            const int availableHeight = labelArea.top() - classicArtworkTop;
+            const int availableHeight = labelArea.top() - panelArtworkTop;
             if (art.height() > availableHeight)
-                art = resizeArtwork(icon, multiplier, {classicArtworkLimit.width(), availableHeight}, &tiles.artworkLimited);
-            artPosition = {classicArtworkRight - art.width(), labelArea.top() - art.height()};
+                art = resizeArtwork(icon, multiplier, {panelArtworkLimit.width(), availableHeight}, &tiles.artworkLimited);
+            artPosition = {panelArtworkRight - art.width(), labelArea.top() - art.height()};
         }
-        tiles.idle = alphaImage(classicPanel(art, artPosition, lettering, false));
-        tiles.selected = alphaImage(classicPanel(art, artPosition, lettering, true));
+        const auto paintPanel = classic ? classicPanel : halfLifePanel;
+        tiles.idle = alphaImage(paintPanel(art, artPosition, lettering, false));
+        tiles.selected = alphaImage(paintPanel(art, artPosition, lettering, true));
     } else {
         auto idle = grayscale(panelSize);
         auto selected = grayscale(panelSize);

@@ -50,7 +50,8 @@ int main(int argc, char **argv)
     parser.addOptions({
         {{"o", "output"}, "Export folder (required for rendering).", "directory"},
         {"inspect", "Print model skins, sequences, body groups and textures."},
-        {"preset", "transparent or classic.", "preset", "transparent"},
+        {"preset", "classic (Counter-Strike Panel), half-life, or transparent.", "preset",
+         hud::presetName(hud::defaultPreset)},
         {"size", "Overall artwork size as a percentage (25 to 150).", "percent", "100"},
         {"scale-x", "Model X scale as a percentage (25 to 200).", "percent", "100"},
         {"scale-y", "Model Y scale as a percentage (25 to 200).", "percent", "100"},
@@ -121,10 +122,10 @@ int main(int argc, char **argv)
 
         const auto defaults = hud::defaultsFor(args.front());
         hud::Settings settings;
-        const auto preset = parser.value("preset");
-        if (preset != "transparent" && preset != "classic")
-            throw hud::Error("Use transparent or classic for --preset.");
-        settings.preset = preset == "classic" ? hud::Preset::Classic : hud::Preset::Transparent;
+        const auto preset = hud::parsePreset(parser.value("preset"));
+        if (!preset)
+            throw hud::Error("Use classic, half-life, or transparent for --preset.");
+        settings.preset = *preset;
         settings.artworkSize = integer(parser.value("size"), "--size");
         settings.axisScale = {integer(parser.value("scale-x"), "--scale-x"),
                               integer(parser.value("scale-y"), "--scale-y"),

@@ -4,7 +4,7 @@ Generate weapon HUD icons from GoldSrc Studio v10 models. The Windows desktop ap
 
 ## Run the Windows release
 
-Extract `GoldSrc-HUD-Studio-v1.0.0-win-x64.zip` and open `GoldSrcHudStudio.exe` from the extracted folder. Keep the DLLs and plugin folders beside it. The same folder includes `goldsrc-hud.exe` for command-line use. If Windows reports a missing Visual C++ runtime, install the x64 redistributable. [Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)
+Download the Windows x64 ZIP and open `GoldSrcHudStudio.exe` from the extracted folder. Keep the DLLs and plugin folders beside it. The same folder includes `goldsrc-hud.exe` for command-line use. If Windows reports a missing Visual C++ runtime, install the x64 redistributable. [Latest release](https://github.com/ZeroDiamond7601/goldsrc-hud-studio/releases/latest) · [Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)
 
 ## Build and run on Windows
 
@@ -33,13 +33,13 @@ The packaging script uses PowerShell 7.4 or later and Qt 6.8.3. It writes a ZIP 
 
 The **Windows release** workflow builds and tests pushes to `main` and runs started from the Actions tab. Every successful build attaches the ZIP and checksum as workflow artifacts.
 
-To publish from GitHub, set the version in `CMakeLists.txt` and commit it to `main`. Open **Actions → Windows release → Run workflow**, select `main`, and enter the matching tag, such as `v1.0.0`. After the tests and checksum pass, the workflow creates the tag on the built commit and publishes the ZIP and checksum with GitHub-generated notes. Leave the tag field blank to build without publishing.
+To publish from GitHub, set the version in `CMakeLists.txt` and commit it to `main`. Open **Actions → Windows release → Run workflow**, select `main`, and enter the matching tag, such as `v1.0.1`. After the tests and checksum pass, the workflow creates the tag on the built commit and publishes the ZIP and checksum with GitHub-generated notes. Leave the tag field blank to build without publishing.
 
 Pushing a matching Git tag also publishes a release.
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 The workflow requires the tag to match the executable version. The repository's built-in Actions token handles publishing.
@@ -48,7 +48,7 @@ The workflow requires the tag to match the executable version. The repository's 
 
 1. Open a `.mdl` with **Open model** or drag it from File Explorer onto the window. Use **Recents** to reopen a previously loaded model, even after restarting the app. Keep its texture companion, typically `<model>T.mdl`, and any numbered animation groups beside it. The chosen sequence determines which animation group is read. For blended sequences, the renderer uses the first blend.
 2. In **Model**, choose the skin, sequence, frame, and visible meshes. In **View**, use the yaw, pitch, and roll sliders or enter exact angles. Moving either automatic angle switches it to manual. **Overall** scales the artwork, while the X, Y, and Z sliders scale the model's own axes before rotation. The scales combine, and the panel reports when it has to fit oversized artwork into the available space. The preview updates as you drag.
-3. In **HUD**, choose the transparent or classic style. **Auto** selects stock Counter-Strike 1.6 ammo for recognized gun names and uses a model silhouette for unmatched models. To use a stock caliber on a custom gun, select it in the ammo source picker. The app searches Steam libraries, or you can choose your Half-Life, `cstrike`, or `sprites` folder. Stock ammo keeps its original size. The classic preview identifies fallback lettering, and labels wider than 154 pixels scale proportionally to fit.
+3. In **HUD**, choose **Counter-Strike Panel** (the default), **Half-Life Panel**, or **Transparent Icon**. Counter-Strike Panel uses bitmap lettering from your local CS 1.6 install and identifies fallback characters. Half-Life Panel uses upright lettering, square brackets, and an orange preview tint. Both panels fit labels to their 154-pixel text area. **Auto** selects stock Counter-Strike 1.6 ammo for recognized gun names and uses a model silhouette for unmatched models. To use a stock caliber on a custom gun, select it in the ammo source picker. The app searches Steam libraries, or you can choose your Half-Life, `cstrike`, or `sprites` folder.
 4. In **Export**, set your sprite and weapon-list basenames, an optional sprite subfolder, and the destination. Export becomes available when the preview is current and a destination is set. Existing bundle files require explicit confirmation.
 
 Use **Project → Save project** to store a `.hudproj` with all model settings, HUD styling, ammo, and export settings. **Open** and **Recents** reopen projects. Project files reference the model and any companion assets on disk. Move those files with the project to preserve relative paths.
@@ -66,7 +66,7 @@ For an update to a distributed HUD, choose a fresh **Sprite name** and **Weapon-
 .\goldsrc-hud.exe 'C:\path\to\v_model.mdl' --output .\hud-output --preset classic --size 80 --scale-z 90 --ammo-source 762 --label 'CUSTOM' --sprite custom --weapon-list weapon_custom --sprite-path custom/weapons --omit-part '*hand*'
 ```
 
-Use `--inspect` to find zero-based indices for `--sequence`, `--frame`, `--skin`, `--bodygroup part:variant`, `--hide-part`, and `--hide-texture`. The CLI also accepts wildcard exclusions and the packed GoldSrc body value. Pass `--no-ammo` or `--no-list` to omit those exports. Pass `--overwrite` to explicitly approve replacing existing files.
+The default is `--preset classic` for Counter-Strike Panel. Choose `--preset half-life` or `--preset transparent` for the other styles. Use `--inspect` to find zero-based indices for `--sequence`, `--frame`, `--skin`, `--bodygroup part:variant`, `--hide-part`, and `--hide-texture`. The CLI also accepts wildcard exclusions and the packed GoldSrc body value. Pass `--no-ammo` or `--no-list` to omit those exports. Pass `--overwrite` to explicitly approve replacing existing files.
 
 ## Verification
 

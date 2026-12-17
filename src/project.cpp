@@ -107,6 +107,27 @@ QJsonValue nullableAngle(std::optional<double> degrees)
 
 } // namespace
 
+QString presetName(Preset preset)
+{
+    switch (preset) {
+    case Preset::Transparent: return "transparent";
+    case Preset::Classic: return "classic";
+    case Preset::HalfLife: return "half-life";
+    }
+    return {};
+}
+
+std::optional<Preset> parsePreset(QStringView name)
+{
+    if (name == u"transparent")
+        return Preset::Transparent;
+    if (name == u"classic")
+        return Preset::Classic;
+    if (name == u"half-life")
+        return Preset::HalfLife;
+    return {};
+}
+
 void saveProject(const QString &path, const Project &project)
 {
     const auto directory = QFileInfo(path).absoluteDir();
@@ -121,7 +142,7 @@ void saveProject(const QString &path, const Project &project)
         {"hiddenParts", toArray(settings.hiddenParts)}, {"hiddenTextures", toArray(settings.hiddenTextures)},
         {"omitParts", QJsonArray::fromStringList(settings.omitParts)}, {"omitTextures", QJsonArray::fromStringList(settings.omitTextures)},
         {"label", settings.label}, {"cstrike", storedPath(directory, settings.cstrike)},
-        {"preset", settings.preset == Preset::Classic ? "classic" : "transparent"},
+        {"preset", presetName(settings.preset)},
         {"artworkSize", settings.artworkSize}, {"axisScale", QJsonArray{settings.axisScale[0], settings.axisScale[1], settings.axisScale[2]}},
         {"ammo", settings.ammo}, {"ammoSource", settings.ammoSource},
     };
@@ -184,10 +205,10 @@ Project loadProject(const QString &path)
     settings.omitTextures = patterns(input, "omitTextures");
     settings.label = string(input, "label");
     settings.cstrike = resolvedPath(directory, string(input, "cstrike"));
-    const auto preset = string(input, "preset");
-    if (preset != "transparent" && preset != "classic")
+    const auto preset = parsePreset(string(input, "preset"));
+    if (!preset)
         invalid("preset");
-    settings.preset = preset == "classic" ? Preset::Classic : Preset::Transparent;
+    settings.preset = *preset;
     settings.artworkSize = integer(input.value("artworkSize"), "artworkSize", minArtworkSize, maxArtworkSize);
     const auto axes = array(input, "axisScale");
     if (axes.size() != 3)

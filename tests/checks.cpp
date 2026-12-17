@@ -371,6 +371,7 @@ void checkProjects(const QString &model, const QDir &root)
     project.settings.hiddenParts.clear();
     project.settings.hiddenTextures.clear();
     project.settings.cstrike.clear();
+    project.settings.preset = hud::Preset::HalfLife;
     project.settings.ammo = true;
     project.settings.ammoSource = "model";
     project.actualSize = true;
@@ -417,24 +418,32 @@ QByteArray runCli(const QString &cli, const QStringList &args, int expectedExit 
     return expectedExit ? stderrText : process.readAllStandardOutput();
 }
 
-void checkParity(const QString &cli, const QString &model, const QDir &root, bool classic, const QString &stock = {})
+void checkParity(const QString &cli, const QString &model, const QDir &root, hud::Preset style, const QString &stock = {})
 {
     HudWindow window;
     window.show();
     window.openModel(root.filePath("invalid.mdl"));
     window.openModel(model);
-    const QString style = classic ? "classic" : "transparent";
-    const auto gui = root.filePath(style + "-gui"), command = root.filePath(style + "-cli");
+    const auto name = hud::presetName(style);
+    const auto gui = root.filePath(name + "-gui"), command = root.filePath(name + "-cli");
+    const bool classic = style == hud::Preset::Classic;
+    auto *styles = field<QComboBox>(window, "preset");
+    require(styles->currentText() == "Counter-Strike Panel" && field<QLineEdit>(window, "label")->isEnabled(),
+            "Counter-Strike Panel was not the usable default style");
+    styles->setCurrentIndex(styles->findData(int(style)));
+    require(field<QLineEdit>(window, "label")->isEnabled() == (style != hud::Preset::Transparent),
+            "Only panel styles should enable the label");
     auto *button = field<QPushButton>(window, "exportButton");
     field<QLineEdit>(window, "output")->setText(gui);
     field<QLineEdit>(window, "sprite")->setText("custom_icon");
     field<QLineEdit>(window, "weapon")->setText("weapon_custom");
     field<QLineEdit>(window, "spritePath")->setText("custom/ui");
     QStringList args{model, "--output", command, "--sprite", "custom_icon", "--weapon-list", "weapon_custom",
-                     "--sprite-path", "custom/ui", "--preset", style};
+                     "--sprite-path", "custom/ui"};
+    if (!classic)
+        args << "--preset" << name;
     const bool stockAmmo = classic && !stock.isEmpty();
     if (classic) {
-        field<QComboBox>(window, "preset")->setCurrentIndex(1);
         field<QLineEdit>(window, "label")->setText("C4 ~");
         field<QLineEdit>(window, "cstrike")->setText(stock);
         args << "--label" << "C4 ~";
@@ -634,7 +643,7 @@ void checkRealModels(const QString &cli, const QDir &root, QTextStream &out)
     const auto adrenaline = game.filePath("cstrike_downloads/models/zombie_riot/w_adrenaline.mdl");
     const auto labelModel = QFileInfo(adrenaline).isFile() ? hud::loadModel(adrenaline) : worldModel;
     checkNativeLabel(*labelModel, appearance);
-    checkParity(cli, world, root, true, appearance.cstrike);
+    checkParity(cli, world, root, hud::Preset::Classic, appearance.cstrike);
     out << "Stock ammo, classic parity and stock lettering verified. ADRENALINE SHOT is 118 px at 640 and 57 px at 320 in both states." << Qt::endl;
 }
 
@@ -668,11 +677,23 @@ int main(int argc, char **argv)
 
         const auto model = hud::loadModel(filename);
         hud::Settings settings;
+        settings.preset = hud::Preset::Transparent;
         settings.yaw = 90;
         settings.pitch = 15;
         const auto tiles = hud::render(*model, settings);
         const hud::ExportSettings names{"check", "weapon_check", "nested/art", true};
         checkCrops(tiles, hud::makeBundle(tiles, names), "nested/art/check");
+        auto halfLife = settings;
+        halfLife.preset = hud::Preset::HalfLife;
+        halfLife.label = "ADRENALINE SHOT";
+        halfLife.ammoSource = "model";
+        const auto halfLifeTiles = hud::render(*model, halfLife);
+        require(halfLifeTiles.stockSprites.isEmpty() && halfLifeTiles.fallbackCharacters.isEmpty(),
+                "Half-Life Panel unexpectedly used Counter-Strike lettering");
+        require(qAlpha(halfLifeTiles.selected.pixel(2, 3)) > qAlpha(halfLifeTiles.idle.pixel(2, 3)) &&
+                qAlpha(halfLifeTiles.selected.pixel(0, 0)) == 0 && halfLifeTiles.selected != tiles.selected,
+                "Half-Life Panel is missing its selection contrast or has a clipped edge");
+        checkCrops(halfLifeTiles, hud::makeBundle(halfLifeTiles, names), "nested/art/check");
         auto resized = settings;
         resized.artworkSize = 55;
         const auto smaller = hud::render(*model, resized);
@@ -821,12 +842,13 @@ int main(int argc, char **argv)
         out << "Model drag-and-drop and persisted Recents verified." << Qt::endl;
         checkProjects(filename, root);
         out << "Saved project settings, both HUD preview resolutions and exact sprite exports verified." << Qt::endl;
-        checkParity(cli, filename, root, false);
-        out << "Transparent GUI/CLI byte parity, stale preview gating and overwrite confirmation verified." << Qt::endl;
+        checkParity(cli, filename, root, hud::Preset::Transparent);
+        checkParity(cli, filename, root, hud::Preset::HalfLife);
+        out << "Transparent and Half-Life GUI/CLI byte parity, stale preview gating and overwrite confirmation verified." << Qt::endl;
         if (qEnvironmentVariableIsSet("HUD_TEST_GOLDSRC")) {
             checkRealModels(cli, root, out);
         } else {
-            checkParity(cli, filename, root, true);
+            checkParity(cli, filename, root, hud::Preset::Classic);
             out << "Classic GUI/CLI byte parity verified." << Qt::endl;
         }
         return 0;
