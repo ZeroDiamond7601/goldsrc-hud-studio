@@ -35,6 +35,8 @@ The **Windows release** workflow builds and tests pushes to `main` and runs star
 
 To publish from GitHub, set the version in `CMakeLists.txt` and commit it to `main`. Open **Actions → Windows release → Run workflow**, select `main`, and enter the matching tag, such as `v1.0.1`. After the tests and checksum pass, the workflow creates the tag on the built commit and publishes the ZIP and checksum with GitHub-generated notes. Leave the tag field blank to build without publishing.
 
+You can also publish by pushing a commit to `main` with the entire commit message `Publish Windows release`. This uses the version from the tested Windows ZIP. Other commit messages produce workflow artifacts only.
+
 Pushing a matching Git tag also publishes a release.
 
 ```powershell
