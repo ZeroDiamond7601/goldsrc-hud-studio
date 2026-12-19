@@ -27,6 +27,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Collect published release tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > published-tags.txt
+          if ($LASTEXITCODE) { throw 'Could not list GitHub releases' }
 
       - name: Install Qt 6.8.3
         uses: jurplel/install-qt-action@bcb88e3bed2e992f5f9e24c0f9e364a231d278eb # v4.4.0
@@ -56,13 +64,22 @@ jobs:
         working-directory: dist
         run: sha256sum --check ./*.zip.sha256
 
-      - name: Upload Windows package and checksum
+      - name: Generate and preview release notes
+        run: |
+          $zip = Get-Item dist/*.zip
+          if ($zip.Name -cnotmatch '^GoldSrc-HUD-Studio-(v\d+\.\d+\.\d+)-win-x64\.zip$') { throw 'Unexpected package name' }
+          ./scripts/release-notes.ps1 -Tag $Matches[1] -PublishedTags @(Get-Content published-tags.txt) -Repository $env:GITHUB_REPOSITORY |
+            Set-Content dist/release-notes.md -Encoding utf8NoBOM
+          Get-Content dist/release-notes.md >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload Windows package, checksum and notes
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x64
           path: |
             dist/*.zip
             dist/*.zip.sha256
+            dist/release-notes.md
           compression-level: 0
           if-no-files-found: error
           overwrite: true
@@ -109,4 +126,4 @@ jobs:
             fi
           fi
           gh release create "$RELEASE_TAG" "$zip" "${zip}.sha256" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "GoldSrc HUD Studio $RELEASE_TAG"
+            --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file release-notes.md --title "GoldSrc HUD Studio $RELEASE_TAG"
