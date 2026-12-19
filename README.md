@@ -1,87 +1,74 @@
 # GoldSrc HUD Studio
 
-Generate weapon HUD icons from GoldSrc Studio v10 models. The Windows desktop app and CLI use the same C++20 library for model loading, QImage rendering, and export. Neither build nor runtime requires Python.
+Turn a GoldSrc v10 `.mdl` into weapon selection icons for Half-Life, Counter-Strike 1.6, or a custom mod. Preview the idle, selected, and ammo icons at both HUD resolutions, then export a GoldSrc sprite and its weapon-list file.
 
-## Run the Windows release
+**[Download for Windows x64](https://github.com/ZeroDiamond7601/goldsrc-hud-studio/releases/latest)** · [First export](#make-your-first-hud) · [Command line](#command-line) · [Build from source](docs/development.md)
 
-Download the Windows x64 ZIP and open `GoldSrcHudStudio.exe` from the extracted folder. Keep the DLLs and plugin folders beside it. The same folder includes `goldsrc-hud.exe` for command-line use. If Windows reports a missing Visual C++ runtime, install the x64 redistributable. [Latest release](https://github.com/ZeroDiamond7601/goldsrc-hud-studio/releases/latest) · [Microsoft Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)
+![GoldSrc HUD Studio showing the angle and scale controls alongside a Counter-Strike rifle panel and 7.62 mm ammo icon](docs/studio.png)
 
-## Build and run on Windows
+## Run on Windows
 
-Install Visual Studio with **Desktop development with C++**, CMake 3.21 or later, and a matching x64 MSVC build of Qt 6.5 or later. Run these commands from a Developer PowerShell in the project folder. Adjust the Qt path to match your installation.
+1. Download the `win-x64.zip` asset from the [latest release](https://github.com/ZeroDiamond7601/goldsrc-hud-studio/releases/latest).
+2. Extract the whole ZIP and launch **GoldSrcHudStudio.exe**. Keep the DLLs and plugin folders beside it.
 
-```powershell
-$qt = 'C:\Qt\6.8.3\msvc2022_64'
-cmake -S . -B build -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH=$qt"
-cmake --build build --config Release --parallel
-$env:Path = "$qt\bin;$env:Path"
-.\build\Release\GoldSrcHudStudio.exe
-.\build\Release\goldsrc-hud.exe --help
+The ZIP includes the desktop app and command-line tool. No Python installation is needed. If Windows reports a missing Visual C++ runtime, install the [Microsoft x64 Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
+
+## Make your first HUD
+
+1. **Open a model.** Drag a `.mdl` onto the window. A world model such as `w_ak47.mdl` is a good starting point. Keep any companion textures (`*T.mdl`) and numbered animation files beside it.
+2. **Isolate the weapon.** In **Model**, choose a skin, bodygroup, sequence, and frame. For a first-person model, hide the hands or sleeves by part or texture.
+3. **Frame the icon.** Start with the automatic angle in **View**. Adjust yaw, pitch, roll, or mirroring. **Overall** changes the icon size. The X, Y, and Z sliders change the model's proportions before rotation.
+4. **Choose a style.** In **HUD**, set the preset, label, and optional ammo icon. Switch between **320 HUD** and **640 HUD** to check the crops decoded from the actual export sprite. Clear **Actual size** to zoom in.
+5. **Export.** In **Export**, set the sprite name, weapon-list name, optional sprite subfolder, and destination. Click **Export bundle** once the preview is up to date. The app asks before overwriting files.
+
+Use **Project → Save project** to keep your model, HUD, and export settings in a `.hudproj`. The project references the original files, so keep them together when moving it. **Recents** reopens both models and projects.
+
+## Icon styles
+
+| Preset | Appearance |
+| --- | --- |
+| **Counter-Strike Panel** (default) | Gold preview with a glowing selection panel and slanted bitmap lettering. |
+| **Half-Life Panel** | Orange preview with upright lettering and corner brackets. |
+| **Transparent Icon** | Weapon artwork without a panel or label. |
+
+![The HUD tab with Half-Life Panel selected and enlarged idle, selected, and ammo previews for a .357 Magnum](docs/half-life.png)
+
+Panel colors are preview tints. Your mod controls the in-game color of the additive sprite.
+
+**Counter-Strike assets.** The app looks for CS 1.6 in your Steam libraries. You can also browse to your Half-Life, `cstrike`, or `sprites` folder under **HUD**. The app reads stock lettering and ammo icons from your installation and flags fallback characters beneath the preview. **Auto** matches recognized weapon names to stock ammo and uses a model silhouette otherwise. For a custom gun, you can choose a caliber manually.
+
+## Install the exported files
+
+For a sprite named `rifle`, a sprite subfolder named `custom`, and a weapon-list name of `weapon_rifle`, the export looks like this.
+
+```text
+hud-output/
+├── rifle_idle.png
+├── rifle_selected.png
+├── rifle_ammo.png
+└── sprites/
+    ├── custom/
+    │   └── rifle.spr
+    └── weapon_rifle.txt
 ```
 
-For Visual Studio 2026, use a CMake version that provides the `Visual Studio 18 2026` generator and select that generator on the configure line.
+Copy the **sprites** folder into your mod directory, preserving the subfolder structure. Use the weapon-list name your mod expects. Back up any existing descriptor and carry over custom crosshair or `ammo2` rows before replacing it.
 
-To run the executables outside your development environment, install them to a common folder and deploy Qt with `windeployqt`. Keep that folder together and install the Microsoft Visual C++ x64 Redistributable on the target machine. [Qt Windows deployment guide](https://doc.qt.io/qt-6/windows-deployment.html#the-windows-deployment-tool)
+The PNGs are 170 × 45 for weapon icons and 24 × 24 for ammo. The 256 × 128 GoldSrc v2 sprite holds both HUD sizes. The optional TXT defines the `weapon`, `weapon_s`, and optional `ammo` crops for each size. [Valve SDK weapon HUD loader](https://github.com/ValveSoftware/halflife/blob/master/cl_dll/ammo.cpp)
 
-```powershell
-pwsh -File scripts/package-windows.ps1 -BuildDirectory build -QtRoot $qt
-```
+> **Updating a HUD already distributed to players?** Give both the sprite and weapon list fresh names. The app writes the new sprite path into the TXT. Update your mod's `WeaponList` string to the new TXT basename and precache both new paths. If you use FastDL, upload both files at the same relative paths before changing maps.
 
-The packaging script uses PowerShell 7.4 or later and Qt 6.8.3. It writes a ZIP and SHA-256 checksum to `dist`.
+## Command line
 
-## Publish a release
-
-The **Windows release** workflow builds and tests pushes to `main` and runs started from the Actions tab. Every successful build attaches the ZIP and checksum as workflow artifacts.
-
-To publish from GitHub, set the version in `CMakeLists.txt` and commit it to `main`. Open **Actions → Windows release → Run workflow**, select `main`, and enter the matching tag, such as `v1.0.1`. After the tests and checksum pass, the workflow creates the tag on the built commit and publishes the ZIP and checksum with GitHub-generated notes. Leave the tag field blank to build without publishing.
-
-You can also publish by pushing a commit to `main` with the entire commit message `Publish Windows release`. This uses the version from the tested Windows ZIP. Other commit messages produce workflow artifacts only.
-
-Pushing a matching Git tag also publishes a release.
+From PowerShell in the extracted release folder, replace the model path with yours.
 
 ```powershell
-git tag v1.0.1
-git push origin v1.0.1
-```
-
-The workflow requires the tag to match the executable version. The repository's built-in Actions token handles publishing.
-
-## Make a HUD bundle
-
-1. Open a `.mdl` with **Open model** or drag it from File Explorer onto the window. Use **Recents** to reopen a previously loaded model, even after restarting the app. Keep its texture companion, typically `<model>T.mdl`, and any numbered animation groups beside it. The chosen sequence determines which animation group is read. For blended sequences, the renderer uses the first blend.
-2. In **Model**, choose the skin, sequence, frame, and visible meshes. In **View**, use the yaw, pitch, and roll sliders or enter exact angles. Moving either automatic angle switches it to manual. **Overall** scales the artwork, while the X, Y, and Z sliders scale the model's own axes before rotation. The scales combine, and the panel reports when it has to fit oversized artwork into the available space. The preview updates as you drag.
-3. In **HUD**, choose **Counter-Strike Panel** (the default), **Half-Life Panel**, or **Transparent Icon**. Counter-Strike Panel uses bitmap lettering from your local CS 1.6 install and identifies fallback characters. Half-Life Panel uses upright lettering, square brackets, and an orange preview tint. Both panels fit labels to their 154-pixel text area. **Auto** selects stock Counter-Strike 1.6 ammo for recognized gun names and uses a model silhouette for unmatched models. To use a stock caliber on a custom gun, select it in the ammo source picker. The app searches Steam libraries, or you can choose your Half-Life, `cstrike`, or `sprites` folder.
-4. In **Export**, set your sprite and weapon-list basenames, an optional sprite subfolder, and the destination. Export becomes available when the preview is current and a destination is set. Existing bundle files require explicit confirmation.
-
-Use **Project → Save project** to store a `.hudproj` with all model settings, HUD styling, ammo, and export settings. **Open** and **Recents** reopen projects. Project files reference the model and any companion assets on disk. Move those files with the project to preserve relative paths.
-
-**Sprite preview** shows the idle, selected, and ammo crops decoded from the same `.spr` bytes used for export. Switch between **320 HUD** and **640 HUD**. Turn off **Actual size** to enlarge the crops for inspection.
-
-The bundle contains 170 × 45 idle and selected PNGs and an optional 24 × 24 ammo PNG. It also contains a single-frame 256 × 128 additive GoldSrc v2 atlas at `sprites/<subfolder>/<sprite>.spr`. The optional descriptor at `sprites/<weapon-list>.txt` points to the atlas and defines 320 and 640 crops for `weapon`, `weapon_s`, and, if enabled, `ammo`. Use the weapon-list basename expected by your mod and carry over any mod-specific crosshair or ammo2 rows from its current descriptor when needed. Copy the generated `sprites` tree into the mod folder. [Valve SDK weapon HUD loader](https://github.com/ValveSoftware/halflife/blob/master/cl_dll/ammo.cpp)
-
-For an update to a distributed HUD, choose a fresh **Sprite name** and **Weapon-list name**. The exported TXT uses the new sprite name in its crop rows. Update the mod's `WeaponList` string to the new TXT basename and point the server's precache entries at both new paths. If the server uses FastDL, publish both files at their matching relative paths before loading the updated plugin on a new map. [Valve SDK weapon HUD loader](https://github.com/ValveSoftware/halflife/blob/master/cl_dll/ammo.cpp)
-
-## CLI examples
-
-```powershell
-.\goldsrc-hud.exe 'C:\path\to\v_model.mdl' --inspect
-.\goldsrc-hud.exe 'C:\path\to\v_model.mdl' --output .\hud-output --preset classic --size 80 --scale-z 90 --ammo-source 762 --label 'CUSTOM' --sprite custom --weapon-list weapon_custom --sprite-path custom/weapons --omit-part '*hand*'
+$model = 'C:\Games\Half-Life\cstrike\models\w_ak47.mdl'
+.\goldsrc-hud.exe $model --inspect
+.\goldsrc-hud.exe $model --output .\hud-output --preset classic --label RIFLE --sprite rifle --weapon-list weapon_rifle --sprite-path custom
+.\goldsrc-hud.exe --help
 ```
 
 The default is `--preset classic` for Counter-Strike Panel. Choose `--preset half-life` or `--preset transparent` for the other styles. Use `--inspect` to find zero-based indices for `--sequence`, `--frame`, `--skin`, `--bodygroup part:variant`, `--hide-part`, and `--hide-texture`. The CLI also accepts wildcard exclusions and the packed GoldSrc body value. Pass `--no-ammo` or `--no-list` to omit those exports. Pass `--overwrite` to explicitly approve replacing existing files.
 
-## Verification
-
-```powershell
-$env:Path = "$qt\bin;$env:Path"
-ctest --test-dir build -C Release --output-on-failure -V
-```
-
-The suite generates its own fixtures for malformed-file rejection, external textures and animations, sprite crop boundaries, stale preview gating, overwrite confirmation, and byte-for-byte GUI/CLI export parity. To also test installed game assets, point `HUD_TEST_GOLDSRC` to your Half-Life directory and rerun CTest.
-
-```powershell
-$env:HUD_TEST_GOLDSRC = "${env:ProgramFiles(x86)}\Steam\steamapps\common\Half-Life"
-ctest --test-dir build -C Release --output-on-failure -V
-```
-
-The installed-asset checks use Counter-Strike's `w_ak47.mdl` and `v_ak47.mdl`, Half-Life's `hgrunt.mdl` with its external textures and animation groups, and the local Counter-Strike lettering atlases.
+See the [developer guide](docs/development.md) for Windows builds, tests, packaging, and GitHub Actions releases.
